@@ -2,7 +2,7 @@ name: profile cards
 
 on:
   schedule:
-    - cron: '0 */12 * * *'
+    - cron: '0 */6 * * *'
   workflow_dispatch:
   push:
     branches: [main]
@@ -21,19 +21,11 @@ jobs:
         with:
           node-version: 22
 
-      - name: generate commit pulse card
+      - name: generate commit pulse card (this year + snake)
         run: node scripts/pulse.mjs dist
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_USER: ${{ github.repository_owner }}
-
-      - name: generate snake svgs
-        uses: Platane/snk@v3
-        with:
-          github_user_name: ${{ github.repository_owner }}
-          outputs: |
-            dist/snake-dark.svg?palette=github-dark&color_snake=#FFC53D&color_dots=#161618,#0e4429,#006d32,#26a641,#3DDC97
-            dist/snake-light.svg?color_snake=#b87400&color_dots=#ebedf0,#9be9a8,#40c463,#30a14e,#216e39
 
       - name: push to output branch
         uses: crazy-max/ghaction-github-pages@v4

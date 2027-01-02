@@ -1,5 +1,7 @@
-// Builds the "commit pulse" card from the GitHub contribution calendar.
-// Replaces third-party streak/activity widgets, which rate-limit or go offline.
+// Builds the "commit pulse" card for the CURRENT calendar year (Jan to Dec), with a
+// snake that crawls the grid and eats each day that has commits.
+// Replaces third-party streak/snake widgets, which rate-limit, go offline or only show
+// a rolling 12 months.
 //
 // Run: GH_TOKEN=... GH_USER=vivekbhadauriyadev node scripts/pulse.mjs [outDir]
 // Private contributions only count if "Include private contributions" is on in profile settings.
@@ -12,46 +14,71 @@ const login = process.env.GH_USER || 'vivekbhadauriyadev'
 const outDir = process.argv[2] || 'dist'
 if (!token) throw new Error('GH_TOKEN is required')
 
-const query = `query($login: String!) {
+// India time decides "today", so a late-night commit lands on the right day.
+const todayIso = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10)
+const YEAR = Number(todayIso.slice(0, 4))
+
+// thisYear: 1 Jan to now. past: the rolling year, only used so a streak that
+// started in December keeps counting.
+const query = `query($login: String!, $from: DateTime!, $to: DateTime!) {
   user(login: $login) {
-    contributionsCollection {
-      contributionCalendar {
-        totalContributions
-        weeks { contributionDays { date contributionCount weekday } }
-      }
+    thisYear: contributionsCollection(from: $from, to: $to) {
+      contributionCalendar { weeks { contributionDays { date contributionCount } } }
+    }
+    past: contributionsCollection {
+      contributionCalendar { weeks { contributionDays { date contributionCount } } }
     }
   }
 }`
-
 const res = await fetch('https://api.github.com/graphql', {
   method: 'POST',
   headers: { Authorization: `bearer ${token}`, 'Content-Type': 'application/json', 'User-Agent': 'profile-pulse' },
-  body: JSON.stringify({ query, variables: { login } }),
+  body: JSON.stringify({
+    query,
+    variables: { login, from: `${YEAR}-01-01T00:00:00Z`, to: new Date().toISOString() },
+  }),
 })
 const json = await res.json()
 if (!res.ok || json.errors) throw new Error(`GitHub API: ${JSON.stringify(json.errors ?? json)}`)
 
-const calendar = json.data.user.contributionsCollection.contributionCalendar
-const weeks = calendar.weeks
-const days = weeks.flatMap((w) => w.contributionDays)
+const count = new Map()
+for (const key of ['past', 'thisYear'])
+  for (const w of json.data.user[key].contributionCalendar.weeks)
+    for (const d of w.contributionDays) count.set(d.date, Math.max(count.get(d.date) ?? 0, d.contributionCount))
+
+// Every day from the oldest known date to today, in order.
+const addDays = (iso, n) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 864e5).toISOString().slice(0, 10)
+const known = [...count.keys()].sort()
+const history = []
+for (let d = known[0]; d <= todayIso; d = addDays(d, 1)) history.push([d, count.get(d) ?? 0])
 
 // Streaks. Today may not have a commit yet, so the current streak can end yesterday.
 let longest = 0
 let run = 0
-for (const d of days) {
-  run = d.contributionCount > 0 ? run + 1 : 0
+for (const [, c] of history) {
+  run = c > 0 ? run + 1 : 0
   longest = Math.max(longest, run)
 }
 let current = 0
-let i = days.length - 1
-if (days[i]?.contributionCount === 0) i--
-for (; i >= 0 && days[i].contributionCount > 0; i--) current++
+let i = history.length - 1
+if (history[i]?.[1] === 0) i--
+for (; i >= 0 && history[i][1] > 0; i--) current++
 
-const best = days.reduce((a, d) => (d.contributionCount > a.contributionCount ? d : a), days[0])
-const activeDays = days.filter((d) => d.contributionCount > 0).length
+// The year grid: weeks start on Sunday, first column holds 1 Jan, last holds 31 Dec.
+const jan1 = `${YEAR}-01-01`
+const dec31 = `${YEAR}-12-31`
+const start = addDays(jan1, -new Date(`${jan1}T00:00:00Z`).getUTCDay())
+const weeks = []
+for (let d = start; d <= dec31; d = addDays(d, 7))
+  weeks.push(Array.from({ length: 7 }, (_, wd) => addDays(d, wd)))
+
+const yearDays = history.filter(([d]) => d >= jan1)
+const total = yearDays.reduce((a, [, c]) => a + c, 0)
+const activeDays = yearDays.filter(([, c]) => c > 0).length
+const best = yearDays.reduce((a, x) => (x[1] > a[1] ? x : a), [jan1, 0])
 
 // Quartile levels over non-zero days, same idea as GitHub's own graph.
-const counts = days.map((d) => d.contributionCount).filter(Boolean).sort((a, b) => a - b)
+const counts = yearDays.map(([, c]) => c).filter(Boolean).sort((a, b) => a - b)
 const q = (p) => counts[Math.floor((counts.length - 1) * p)] ?? 0
 const cuts = [q(0.25), q(0.5), q(0.75)]
 const level = (c) => (c === 0 ? 0 : c <= cuts[0] ? 1 : c <= cuts[1] ? 2 : c <= cuts[2] ? 3 : 4)
@@ -73,10 +100,10 @@ function card(t, mode) {
   const levels = [t.raised, mix(t.green, 0.28, t), mix(t.green, 0.5, t), mix(t.green, 0.75, t), t.green]
 
   const stats = [
-    [calendar.totalContributions.toLocaleString('en-US'), 'contributions · last year'],
+    [total.toLocaleString('en-US'), `contributions in ${YEAR}`],
     [`${current}d`, 'current streak'],
     [`${longest}d`, 'longest streak'],
-    [String(activeDays), 'active days'],
+    [String(activeDays), `active days in ${YEAR}`],
   ]
   const boxW = (W - 128 - 3 * 16) / 4
   const statSvg = stats
@@ -89,31 +116,75 @@ function card(t, mode) {
     })
     .join('\n  ')
 
-  let monthLabels = ''
-  let lastMonth = ''
+  // Month label sits over the column that holds the 1st of that month.
+  const monthLabels = weeks
+    .map((w, wi) => {
+      const first = w.find((d) => d.slice(8) === '01' && d.slice(0, 4) === String(YEAR))
+      if (!first) return ''
+      const name = new Date(`${first}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
+      return `<text x="${gx + wi * STEP}" y="${gy - 12}" font-family="${MONO}" font-size="11.5" fill="${t.faint}">${name}</text>`
+    })
+    .join('')
+
+  // Snake path: down the first column, up the next, and so on (equal steps, so the
+  // speed is even). Head is BODY cells ahead of the tail.
+  const BODY = 5
+  const DT = 0.06
+  const REGROW = 0.12
+  const pts = weeks.flatMap((_, wi) =>
+    Array.from({ length: 7 }, (_, r) => [wi, wi % 2 ? 6 - r : r]),
+  )
+  const N = pts.length
+  const T = (N * DT).toFixed(2)
+  const centre = ([wi, r]) => [gx + wi * STEP + CELL / 2, gy + r * STEP + CELL / 2]
+  const pathD = pts.map((p, k) => `${k ? 'L' : 'M'}${centre(p).map((v) => v.toFixed(1)).join(' ')}`).join('')
+  const order = new Map(pts.map(([wi, r], k) => [`${wi}:${r}`, k]))
+
   const cells = weeks
     .map((w, wi) =>
-      w.contributionDays
-        .map((d) => {
-          const m = d.date.slice(0, 7)
-          if (d.weekday === 0 && m !== lastMonth && wi < weeks.length - 2) {
-            lastMonth = m
-            const name = new Date(`${d.date}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', timeZone: 'UTC' })
-            monthLabels += `<text x="${gx + wi * STEP}" y="${gy - 12}" font-family="${MONO}" font-size="11.5" fill="${t.faint}">${name}</text>`
-          }
-          const lv = level(d.contributionCount)
-          return `<rect x="${gx + wi * STEP}" y="${gy + d.weekday * STEP}" width="${CELL}" height="${CELL}" rx="4.5" fill="${levels[lv]}"${lv ? ` class="cell" style="animation-delay:${(wi * 0.022).toFixed(3)}s"` : ''}><title>${d.contributionCount} on ${d.date}</title></rect>`
+      w
+        .map((d, r) => {
+          if (d.slice(0, 4) !== String(YEAR)) return ''
+          const x = gx + wi * STEP
+          const y = gy + r * STEP
+          if (d > todayIso)
+            return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="4.5" fill="none" stroke="${t.line}"/>`
+          const c = count.get(d) ?? 0
+          const lv = level(c)
+          if (!lv) return `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="4.5" fill="${levels[0]}"><title>0 on ${d}</title></rect>`
+          // The head reaches this cell at ((k - BODY) mod N) steps; the cell turns empty then.
+          const k = order.get(`${wi}:${r}`)
+          // It grows back REGROW of a loop later, so a short year still shows its greens.
+          const f0 = Math.max(0.001, ((k - BODY + 1 + N) % N) / N)
+          const f1 = f0 + REGROW
+          const [vals, times] =
+            f1 < 1
+              ? [[levels[lv], levels[0], levels[lv]], [0, f0, f1]]
+              : [[levels[0], levels[lv], levels[0]], [0, f1 - 1, f0]]
+          const eat = `<animate attributeName="fill" values="${vals.join(';')}" keyTimes="${times.map((v) => +v.toFixed(4)).join(';')}" calcMode="discrete" dur="${T}s" repeatCount="indefinite"/>`
+          return `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="4.5" fill="${levels[lv]}" class="cell" style="animation-delay:${(wi * 0.022).toFixed(3)}s"><title>${c} on ${d}</title>${eat}</rect>`
         })
         .join(''),
     )
+    .join('\n    ')
+
+  const S = CELL - 3
+  const snake = Array.from({ length: BODY }, (_, j) => {
+    const begin = (-(BODY - 1 - j) * DT).toFixed(2)
+    const op = (1 - (0.6 * j) / (BODY - 1)).toFixed(2) // j = 0 is the head
+    return `<rect x="${-S / 2}" y="${-S / 2}" width="${S}" height="${S}" rx="${j === 0 ? 6 : 4.5}" fill="${t.amber}" opacity="${op}"><animateMotion dur="${T}s" begin="${begin}s" repeatCount="indefinite" calcMode="linear"><mpath href="#${id}-path"/></animateMotion></rect>`
+  })
+    .reverse()
     .join('\n    ')
 
   const legend = levels
     .map((c, k) => `<rect x="${W - 106 - (5 - k) * 22 + 7}" y="${H - 44}" width="15" height="15" rx="4" fill="${c}"/>`)
     .join('')
 
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${calendar.totalContributions} contributions in the last year, current streak ${current} days, longest ${longest} days">
-  <title>Commit pulse — ${calendar.totalContributions} contributions in the last year</title>
+  const bestText = best[1] ? `best day ${best[1]} · ${fmt(best[0])}` : `${YEAR} just started`
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${total} contributions in ${YEAR}, current streak ${current} days, longest ${longest} days">
+  <title>Commit pulse — ${total} contributions in ${YEAR}</title>
   <defs>
     <linearGradient id="${id}-signal" x1="0" y1="0" x2="2" y2="0">
       <stop offset="0" stop-color="${t.amber}"/><stop offset="0.25" stop-color="${t.green}"/>
@@ -121,6 +192,7 @@ function card(t, mode) {
       <stop offset="1" stop-color="${t.amber}"/>
       <animateTransform attributeName="gradientTransform" type="translate" values="0 0; -0.5 0; 0 0" dur="6s" repeatCount="indefinite"/>
     </linearGradient>
+    <path id="${id}-path" d="${pathD}" fill="none"/>
   </defs>
   <style>
     .reveal { opacity: 0; animation: fade-up .9s cubic-bezier(.22,1,.36,1) forwards; }
@@ -129,21 +201,24 @@ function card(t, mode) {
     @keyframes pop { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
     .ping { transform-box: fill-box; transform-origin: center; animation: ping 1.6s cubic-bezier(0,0,.2,1) infinite; }
     @keyframes ping { 0% { transform: scale(1); opacity: .7; } 80%,100% { transform: scale(3); opacity: 0; } }
-    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .reveal, .cell { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .reveal, .cell { opacity: 1; } .snake { display: none; } }
   </style>
   <rect x="1" y="1" width="${W - 2}" height="${H - 2}" rx="28" fill="${t.bg}" stroke="${t.line}" stroke-width="1.5"/>
 
   <circle cx="72" cy="56" r="5" fill="${t.green}" class="ping"/>
   <circle cx="72" cy="56" r="5" fill="${t.green}"/>
-  <text x="88" y="61" font-family="${MONO}" font-size="13" letter-spacing="2.6" fill="${t.muted}">COMMIT PULSE · @${login.toUpperCase()}</text>
-  <text x="${W - 64}" y="61" text-anchor="end" font-family="${MONO}" font-size="12.5" letter-spacing="1" fill="${t.faint}">best day ${best.contributionCount} · ${fmt(best.date)}</text>
+  <text x="88" y="61" font-family="${MONO}" font-size="13" letter-spacing="2.6" fill="${t.muted}">COMMIT PULSE · ${YEAR} · @${login.toUpperCase()}</text>
+  <text x="${W - 64}" y="61" text-anchor="end" font-family="${MONO}" font-size="12.5" letter-spacing="1" fill="${t.faint}">${bestText}</text>
 
   ${statSvg}
 
   ${monthLabels}
     ${cells}
+  <g class="snake">
+    ${snake}
+  </g>
 
-  <text x="64" y="${H - 32}" font-family="${MONO}" font-size="11.5" fill="${t.faint}">updated ${fmt(new Date().toISOString().slice(0, 10))} · refreshed every 12h</text>
+  <text x="64" y="${H - 32}" font-family="${MONO}" font-size="11.5" fill="${t.faint}">updated ${fmt(todayIso)} · refreshed every 6h</text>
   <text x="${W - 106 - 5 * 22 - 2}" y="${H - 32}" text-anchor="end" font-family="${MONO}" font-size="11.5" fill="${t.faint}">less</text>
   ${legend}
   <text x="${W - 64}" y="${H - 32}" text-anchor="end" font-family="${MONO}" font-size="11.5" fill="${t.faint}">more</text>
@@ -161,4 +236,4 @@ function mix(hex, amount, t) {
 
 mkdirSync(outDir, { recursive: true })
 for (const [mode, t] of Object.entries(themes)) writeFileSync(`${outDir}/pulse-${mode}.svg`, card(t, mode))
-console.log(`pulse: ${calendar.totalContributions} contributions, streak ${current}/${longest}, ${activeDays} active days`)
+console.log(`pulse ${YEAR}: ${total} contributions, streak ${current}/${longest}, ${activeDays} active days`)

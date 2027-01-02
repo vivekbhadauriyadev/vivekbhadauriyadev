@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="460" viewBox="0 0 1280 460" role="img" aria-label="Vivek Bhadauriya — Software Engineer, Mobile, Backend and AI">
-  <title>Vivek Bhadauriya — Software Engineer · Mobile · Backend · AI</title>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="460" viewBox="0 0 1280 460" role="img" aria-label="Vivek Bhadauriya — Software Engineer, Mobile, Backend and Web">
+  <title>Vivek Bhadauriya — Software Engineer · Mobile · Backend · Web</title>
   
   <defs>
     <linearGradient id="hlight-signal" x1="0" y1="0" x2="2" y2="0" gradientUnits="objectBoundingBox">
@@ -97,7 +97,7 @@
     <circle cx="96" cy="65" r="5" fill="#00925a"/>
     <text x="112" y="70" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" letter-spacing="1.6" fill="#0a0a0a">OPEN TO FREELANCE</text>
     <text x="1208" y="62" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" letter-spacing="2.4" fill="#62626a">SOFTWARE ENGINEER</text>
-    <text x="1208" y="82" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="700" letter-spacing="2.4" fill="#00925a">MOBILE · BACKEND · AI</text>
+    <text x="1208" y="82" text-anchor="end" font-family="'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="12.5" font-weight="700" letter-spacing="2.4" fill="#00925a">MOBILE · BACKEND · WEB</text>
   </g>
 
   <!-- name -->
