@@ -140,8 +140,8 @@ object Vivek {
 ### `>` commit pulse
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vivekbhadauriyadev/vivekbhadauriyadev/output/pulse-dark.svg">
-  <img alt="Commit pulse: this year's contributions and streaks, with a snake that eats each day that has commits" src="https://raw.githubusercontent.com/vivekbhadauriyadev/vivekbhadauriyadev/output/pulse-light.svg" width="100%">
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/vivekbhadauriyadev/vivekbhadauriyadev/output/pulse-dark.svg?v=2027">
+  <img alt="Commit pulse: this year's contributions and streaks, with a snake that eats each day that has commits" src="https://raw.githubusercontent.com/vivekbhadauriyadev/vivekbhadauriyadev/output/pulse-light.svg?v=2027" width="100%">
 </picture>
 
 <br>
