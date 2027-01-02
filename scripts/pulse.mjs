@@ -97,7 +97,13 @@ function card(t, mode) {
   const gy = 250
   const H = Math.round(gy + 7 * STEP + 70)
 
-  const levels = [t.raised, mix(t.green, 0.28, t), mix(t.green, 0.5, t), mix(t.green, 0.75, t), t.green]
+  // Bright ramp: blue -> cyan -> green -> yellow. Empty days stay clearly visible.
+  const ramp = {
+    dark: { empty: '#1d1d22', edge: '#2a2a31', future: '#141418', lv: ['#3b82f6', '#22d3ee', '#34e89e', '#ffd43b'], snake: '#ff4fa3' },
+    light: { empty: '#ebedf0', edge: '#dcdfe4', future: '#f4f5f7', lv: ['#3b82f6', '#06b6d4', '#10b981', '#f59e0b'], snake: '#e11d74' },
+  }[mode]
+  const levels = [ramp.empty, ...ramp.lv]
+  const accents = [null, ramp.lv[0], ramp.lv[2], ramp.snake]
 
   const stats = [
     [total.toLocaleString('en-US'), `contributions in ${YEAR}`],
@@ -111,7 +117,8 @@ function card(t, mode) {
       const x = 64 + k * (boxW + 16)
       return `<g class="reveal" style="animation-delay:${0.1 + k * 0.08}s">
     <rect x="${x}" y="96" width="${boxW}" height="116" rx="18" fill="${t.card}" stroke="${t.line}"/>
-    <text x="${x + 24}" y="160" font-family="${BLACK}" font-weight="900" font-size="46" letter-spacing="-1.5" fill="${k === 0 ? `url(#${id}-signal)` : t.paper}">${n}</text>
+    <rect x="${x + 24}" y="96" width="44" height="3" rx="1.5" fill="${k === 0 ? ramp.lv[3] : accents[k]}"/>
+    <text x="${x + 24}" y="160" font-family="${BLACK}" font-weight="900" font-size="46" letter-spacing="-1.5" fill="${k === 0 ? `url(#${id}-signal)` : accents[k]}">${n}</text>
     <text x="${x + 24}" y="190" font-family="${MONO}" font-size="12.5" letter-spacing="1" fill="${t.muted}">${l}</text></g>`
     })
     .join('\n  ')
@@ -140,45 +147,43 @@ function card(t, mode) {
   const pathD = pts.map((p, k) => `${k ? 'L' : 'M'}${centre(p).map((v) => v.toFixed(1)).join(' ')}`).join('')
   const order = new Map(pts.map(([wi, r], k) => [`${wi}:${r}`, k]))
 
-  const cells = weeks
-    .map((w, wi) =>
-      w
-        .map((d, r) => {
-          if (d.slice(0, 4) !== String(YEAR)) return ''
-          const x = gx + wi * STEP
-          const y = gy + r * STEP
-          if (d > todayIso)
-            return `<rect x="${x + 0.5}" y="${y + 0.5}" width="${CELL - 1}" height="${CELL - 1}" rx="4.5" fill="none" stroke="${t.line}"/>`
-          const c = count.get(d) ?? 0
-          const lv = level(c)
-          if (!lv) return `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="4.5" fill="${levels[0]}"><title>0 on ${d}</title></rect>`
-          // The head reaches this cell at ((k - BODY) mod N) steps; the cell turns empty then.
-          const k = order.get(`${wi}:${r}`)
-          // It grows back REGROW of a loop later, so a short year still shows its greens.
-          const f0 = Math.max(0.001, ((k - BODY + 1 + N) % N) / N)
-          const f1 = f0 + REGROW
-          const [vals, times] =
-            f1 < 1
-              ? [[levels[lv], levels[0], levels[lv]], [0, f0, f1]]
-              : [[levels[0], levels[lv], levels[0]], [0, f1 - 1, f0]]
-          const eat = `<animate attributeName="fill" values="${vals.join(';')}" keyTimes="${times.map((v) => +v.toFixed(4)).join(';')}" calcMode="discrete" dur="${T}s" repeatCount="indefinite"/>`
-          return `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="4.5" fill="${levels[lv]}" class="cell" style="animation-delay:${(wi * 0.022).toFixed(3)}s"><title>${c} on ${d}</title>${eat}</rect>`
-        })
-        .join(''),
-    )
-    .join('\n    ')
+  const base = []
+  const active = []
+  weeks.forEach((w, wi) =>
+    w.forEach((d, r) => {
+      if (d.slice(0, 4) !== String(YEAR)) return
+      const x = gx + wi * STEP
+      const y = gy + r * STEP
+      if (d > todayIso) {
+        base.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="5" fill="${ramp.future}" stroke="${ramp.edge}" stroke-opacity=".6"/>`)
+        return
+      }
+      const c = count.get(d) ?? 0
+      const lv = level(c)
+      base.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="5" fill="${ramp.empty}" stroke="${ramp.edge}"><title>${c} on ${d}</title></rect>`)
+      if (!lv) return
+      // The head reaches this cell at ((k - BODY + 1) mod N) steps; the tile hides then
+      // and grows back REGROW of a loop later, so a short year still shows its colours.
+      const k = order.get(`${wi}:${r}`)
+      const f0 = Math.max(0.001, ((k - BODY + 1 + N) % N) / N)
+      const f1 = f0 + REGROW
+      const [vals, times] = f1 < 1 ? [[1, 0, 1], [0, f0, f1]] : [[0, 1, 0], [0, f1 - 1, f0]]
+      const eat = `<animate attributeName="fill-opacity" values="${vals.join(';')}" keyTimes="${times.map((v) => +v.toFixed(4)).join(';')}" calcMode="discrete" dur="${T}s" repeatCount="indefinite"/>`
+      active.push(`<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="5" fill="${levels[lv]}" class="cell" style="animation-delay:${(wi * 0.022).toFixed(3)}s"><title>${c} on ${d}</title>${eat}</rect>`)
+    }),
+  )
 
   const S = CELL - 3
   const snake = Array.from({ length: BODY }, (_, j) => {
     const begin = (-(BODY - 1 - j) * DT).toFixed(2)
     const op = (1 - (0.6 * j) / (BODY - 1)).toFixed(2) // j = 0 is the head
-    return `<rect x="${-S / 2}" y="${-S / 2}" width="${S}" height="${S}" rx="${j === 0 ? 6 : 4.5}" fill="${t.amber}" opacity="${op}"><animateMotion dur="${T}s" begin="${begin}s" repeatCount="indefinite" calcMode="linear"><mpath href="#${id}-path"/></animateMotion></rect>`
+    return `<rect x="${-S / 2}" y="${-S / 2}" width="${S}" height="${S}" rx="${j === 0 ? 6 : 4.5}" fill="${ramp.snake}" opacity="${op}"><animateMotion dur="${T}s" begin="${begin}s" repeatCount="indefinite" calcMode="linear"><mpath href="#${id}-path"/></animateMotion></rect>`
   })
     .reverse()
     .join('\n    ')
 
   const legend = levels
-    .map((c, k) => `<rect x="${W - 106 - (5 - k) * 22 + 7}" y="${H - 44}" width="15" height="15" rx="4" fill="${c}"/>`)
+    .map((c, k) => `<rect x="${W - 106 - (5 - k) * 22 + 7}" y="${H - 44}" width="15" height="15" rx="4.5" fill="${c}"/>`)
     .join('')
 
   const bestText = best[1] ? `best day ${best[1]} · ${fmt(best[0])}` : `${YEAR} just started`
@@ -193,6 +198,10 @@ function card(t, mode) {
       <animateTransform attributeName="gradientTransform" type="translate" values="0 0; -0.5 0; 0 0" dur="6s" repeatCount="indefinite"/>
     </linearGradient>
     <path id="${id}-path" d="${pathD}" fill="none"/>
+    <filter id="${id}-glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="${mode === 'dark' ? 3.2 : 2}" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
   </defs>
   <style>
     .reveal { opacity: 0; animation: fade-up .9s cubic-bezier(.22,1,.36,1) forwards; }
@@ -213,7 +222,8 @@ function card(t, mode) {
   ${statSvg}
 
   ${monthLabels}
-    ${cells}
+  <g>${base.join('')}</g>
+  <g filter="url(#${id}-glow)">${active.join('')}</g>
   <g class="snake">
     ${snake}
   </g>
@@ -224,14 +234,6 @@ function card(t, mode) {
   <text x="${W - 64}" y="${H - 32}" text-anchor="end" font-family="${MONO}" font-size="11.5" fill="${t.faint}">more</text>
 </svg>
 `
-}
-
-// Blend a hex colour toward the card background, so the ramp works on both themes.
-function mix(hex, amount, t) {
-  const toRgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16))
-  const a = toRgb(hex)
-  const b = toRgb(t.raised)
-  return `#${a.map((v, k) => Math.round(b[k] + (v - b[k]) * amount).toString(16).padStart(2, '0')).join('')}`
 }
 
 mkdirSync(outDir, { recursive: true })

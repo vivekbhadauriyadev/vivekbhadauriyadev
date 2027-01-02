@@ -265,10 +265,6 @@ function featured(t, mode) {
     ${phone(shot('owner'), 724, 128, 160, 'bob', -1)}
     ${phone(shot('parent'), 1056, 128, 160, 'bob', -3)}
     ${phone(shot('map'), 871, 62, 196)}
-    <g>
-      <rect x="1024" y="494" width="206" height="26" rx="13" fill="#0b0b0d" opacity=".82"/>
-      <text x="1127" y="511" text-anchor="middle" font-family="${MONO}" font-size="11" letter-spacing="1.2" fill="#ededed">REAL SCREENS · DEMO SCHOOL</text>
-    </g>
   </g>
   <rect x="704" y="32" width="544" height="496" rx="24" fill="none" stroke="${t.line}"/>
 </svg>
