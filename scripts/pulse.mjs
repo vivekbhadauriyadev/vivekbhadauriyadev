@@ -97,13 +97,13 @@ function card(t, mode) {
   const gy = 250
   const H = Math.round(gy + 7 * STEP + 70)
 
-  // Bright ramp: blue -> cyan -> green -> yellow. Empty days stay clearly visible.
+  // Sunset ramp: indigo -> purple -> pink -> orange. Neighbouring hues, so a full
+  // year still reads as one warm gradient. The cyan snake sits opposite them.
   const ramp = {
-    dark: { empty: '#1d1d22', edge: '#2a2a31', future: '#141418', lv: ['#3b82f6', '#22d3ee', '#34e89e', '#ffd43b'], snake: '#ff4fa3' },
-    light: { empty: '#ebedf0', edge: '#dcdfe4', future: '#f4f5f7', lv: ['#3b82f6', '#06b6d4', '#10b981', '#f59e0b'], snake: '#e11d74' },
+    dark: { empty: '#1b1a24', edge: '#282636', future: '#131219', lv: ['#6366f1', '#a855f7', '#ec4899', '#fb923c'], snake: '#22d3ee' },
+    light: { empty: '#eeedf3', edge: '#e0dfe8', future: '#f6f6f9', lv: ['#818cf8', '#a855f7', '#ec4899', '#f97316'], snake: '#0891b2' },
   }[mode]
   const levels = [ramp.empty, ...ramp.lv]
-  const accents = [null, ramp.lv[0], ramp.lv[2], ramp.snake]
 
   const stats = [
     [total.toLocaleString('en-US'), `contributions in ${YEAR}`],
@@ -117,8 +117,7 @@ function card(t, mode) {
       const x = 64 + k * (boxW + 16)
       return `<g class="reveal" style="animation-delay:${0.1 + k * 0.08}s">
     <rect x="${x}" y="96" width="${boxW}" height="116" rx="18" fill="${t.card}" stroke="${t.line}"/>
-    <rect x="${x + 24}" y="96" width="44" height="3" rx="1.5" fill="${k === 0 ? ramp.lv[3] : accents[k]}"/>
-    <text x="${x + 24}" y="160" font-family="${BLACK}" font-weight="900" font-size="46" letter-spacing="-1.5" fill="${k === 0 ? `url(#${id}-signal)` : accents[k]}">${n}</text>
+    <text x="${x + 24}" y="160" font-family="${BLACK}" font-weight="900" font-size="46" letter-spacing="-1.5" fill="${k === 0 ? `url(#${id}-signal)` : t.paper}">${n}</text>
     <text x="${x + 24}" y="190" font-family="${MONO}" font-size="12.5" letter-spacing="1" fill="${t.muted}">${l}</text></g>`
     })
     .join('\n  ')
